@@ -9,6 +9,16 @@ Four offline Python projects answer a practical question. When should a support 
 | [TraceCheck](tracecheck/) | Recorded tool calls and policy | Unexpected calls, missing steps and budget violations |
 | [Queue Agent](queue_agent/) | CSV batch and human decisions | Resumable SQLite queue and approved drafts |
 
+## Python cybersecurity
+
+Three additional [defensive Python tools](python_cybersecurity/) analyze saved evidence offline. Try the built-in synthetic examples from the repository root.
+
+| Project | Command |
+| --- | --- |
+| [Mail Triage](python_cybersecurity/mail_triage/) | `python -m python_cybersecurity mail` |
+| [Sign-in Watch](python_cybersecurity/sign_in_watch/) | `python -m python_cybersecurity signins` |
+| [File Burst](python_cybersecurity/file_burst/) | `python -m python_cybersecurity files` |
+
 ## Automate a batch
 
 Run these commands from the repository root. The [Queue Agent guide](queue_agent/README.md) walks through approvals, restart behavior and exporting approved drafts.
