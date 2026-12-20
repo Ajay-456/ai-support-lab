@@ -1,0 +1,12 @@
+[
+  ["Can I download a receipt?", "billing/invoice"],
+  ["I see a duplicate charge on my card", "billing/duplicate"],
+  ["I forgot the account password", "account/reset"],
+  ["My login code expired again", "account/code"],
+  ["Where can I track my parcel?", "delivery/tracking"],
+  ["My delivery is late again", "delivery/late"],
+  ["I want to cancel", null],
+  ["Can I speak to someone?", null],
+  ["My shipment has a duplicate charge", "billing/duplicate"],
+  ["Please refund the payment", null]
+]

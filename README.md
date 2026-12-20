@@ -1,2 +1,48 @@
-# ai-support-lab
-Three offline Python projects for support automation: intent classification, BM25 article retrieval and agent tool-call testing.
+# AI Support Lab
+
+Three offline Python projects answer a practical question. When should a support assistant draft a reply, and when should it ask a person to review the request?
+
+| Project | Input | Output |
+| --- | --- | --- |
+| [Intent Router](intent_router/) | Labeled phrases and a question | Learned category, scores and matching words |
+| [Article Search](article_search/) | Article collection and query | BM25 results with document IDs and matched terms |
+| [TraceCheck](tracecheck/) | Recorded tool calls and policy | Unexpected calls, missing steps and budget violations |
+
+## Start in five minutes
+
+Extract the archive or clone the repository. Open a terminal in the folder containing demo.py. Use Python 3.11 or later. Everything runs with the standard library, offline, without credentials.
+
+```sh
+python demo.py "I was charged twice"
+python demo.py "Can I speak to someone?"
+python -m unittest discover -v
+python benchmark.py
+```
+
+The first example should cite **billing/duplicate** after classify, search and draft. The second should go directly to review. On Windows, try py instead of python if needed.
+
+The classifier learns from 18 synthetic phrases. If its top score clears 0.65, the demo looks up a help article. The article must belong to the predicted category and share at least two distinct words with the query that also occur in the training vocabulary. Otherwise the workflow requests review. Drafts quote the matched article with its ID. Nothing is sent to a customer. The audit runs after the actions and cannot prevent them.
+
+## Run each project independently
+
+```sh
+python intent_router/router.py "reset my password"
+python article_search/search.py "late delivery" -k 2
+python tracecheck/tracecheck.py tracecheck/examples/demo.json
+```
+
+The last command intentionally exits with code 1. It catches an unexpected send in a recorded trace. Change the second calls array to ["read", "draft"] and rerun to see both cases pass.
+
+## Measure a change
+
+Each row of cases.json pairs a question with a desired article ID or null for review. The benchmark reports wrong citations and missed drafts separately. Add a question in your own words, run the benchmark, then change one training example and compare the results. Keep an untouched evaluation set for any independent accuracy claims.
+
+The included examples are small smoke tests. A matching category alone cannot prove an article answers a question. A refund request can retrieve an invoice article because both mention payment. The two-word check catches that example but cannot resolve every ambiguity. Review drafts before use. The demo has no generative language model or live customer connections.
+
+## Contribute
+
+Use synthetic examples only. Include expected and actual behavior, a minimal reproduction, and a regression test. Never submit customer conversations, private work files or credentials. Run the tests and benchmark before opening a pull request. The GitHub Actions workflow runs tests on three Python versions and prints benchmark results for inspection.
+
+Useful first contributions include adding per-tool call limits to TraceCheck, evaluating synonyms in Article Search and measuring abstention by class in Intent Router.
+
+[MIT license](LICENSE)
