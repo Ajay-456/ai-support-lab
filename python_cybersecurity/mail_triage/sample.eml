@@ -1,0 +1,9 @@
+From: Demo Desk <desk@support.example>
+To: Reader <reader@example.org>
+Reply-To: mailbox@other.example
+Subject: Synthetic triage exercise
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<p>Sample notification for an offline exercise.</p>
+<a href="https://portal.example/status">https://support.example/status</a>
