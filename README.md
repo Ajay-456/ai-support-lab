@@ -1,12 +1,22 @@
 # AI Support Lab
 
-Three offline Python projects answer a practical question. When should a support assistant draft a reply, and when should it ask a person to review the request?
+Four offline Python projects answer a practical question. When should a support assistant draft a reply, and when should it ask a person to review the request?
 
 | Project | Input | Output |
 | --- | --- | --- |
 | [Intent Router](intent_router/) | Labeled phrases and a question | Learned category, scores and matching words |
 | [Article Search](article_search/) | Article collection and query | BM25 results with document IDs and matched terms |
 | [TraceCheck](tracecheck/) | Recorded tool calls and policy | Unexpected calls, missing steps and budget violations |
+| [Queue Agent](queue_agent/) | CSV batch and human decisions | Resumable SQLite queue and approved drafts |
+
+## Automate a batch
+
+Run these commands from the repository root. The [Queue Agent guide](queue_agent/README.md) walks through approvals, restart behavior and exporting approved drafts.
+
+```sh
+python -m queue_agent run queue_agent/sample.csv
+python -m queue_agent list
+```
 
 ## Start in five minutes
 
@@ -23,7 +33,7 @@ The first example should cite **billing/duplicate** after classify, search and d
 
 The classifier learns from 18 synthetic phrases. If its top score clears 0.65, the demo looks up a help article. The article must belong to the predicted category and share at least two distinct words with the query that also occur in the training vocabulary. Otherwise the workflow requests review. Drafts quote the matched article with its ID. Nothing is sent to a customer. The audit runs after the actions and cannot prevent them.
 
-## Run each project independently
+## Explore the three underlying tools
 
 ```sh
 python intent_router/router.py "reset my password"
