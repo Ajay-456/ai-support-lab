@@ -41,7 +41,7 @@ python benchmark.py
 
 The first example should cite **billing/duplicate** after classify, search and draft. The second should go directly to review. On Windows, try py instead of python if needed.
 
-The classifier learns from 18 synthetic phrases. If its top score clears 0.65, the demo looks up a help article. The article must belong to the predicted category and share at least two distinct words with the query that also occur in the training vocabulary. Otherwise the workflow requests review. Drafts quote the matched article with its ID. Nothing is sent to a customer. The audit runs after the actions and cannot prevent them.
+The classifier learns from 18 synthetic phrases. If its top score clears 0.65, the demo looks up a help article. The article must belong to the predicted category and share at least two distinct words with the query that also occur in the training vocabulary. When the classifier recognizes the word `refund` or `address`, that word must also match the article. Otherwise the workflow requests review. Drafts quote the matched article with its ID. Nothing is sent to a customer. The audit runs after the actions and cannot prevent them.
 
 ## Explore the three underlying tools
 
@@ -57,11 +57,11 @@ The last command intentionally exits with code 1. It catches an unexpected send 
 
 Each row of cases.json pairs a question with a desired article ID or null for review. The benchmark reports wrong citations and missed drafts separately. Add a question in your own words, run the benchmark, then change one training example and compare the results. Keep an untouched evaluation set for any independent accuracy claims.
 
-The included examples are small smoke tests. A matching category alone cannot prove an article answers a question. A refund request can retrieve an invoice article because both mention payment. The two-word check catches that example but cannot resolve every ambiguity. Review drafts before use. The demo has no generative language model or live customer connections.
+The included examples are small smoke tests. A matching category alone cannot prove an article answers a question. A refund request can retrieve an invoice article because both mention payment. The subject check blocks that draft even if the query also mentions an invoice. This rule uses exact words and may miss synonyms, plurals or negation. Review drafts before use. The demo has no generative language model or live customer connections.
 
 ## Contribute
 
-Use synthetic examples only. Include expected and actual behavior, a minimal reproduction, and a regression test. Never submit customer conversations, private work files or credentials. Run the tests and benchmark before opening a pull request. The GitHub Actions workflow runs tests on three Python versions and prints benchmark results for inspection.
+See the [five-minute feedback exercise](CONTRIBUTING.md) to test a new ticket and report an unexpected decision. Use synthetic examples only. Include expected and actual behavior, a minimal reproduction, and a regression test. Never submit customer conversations, private work files or credentials. Run the tests and benchmark before opening a pull request. The GitHub Actions workflow runs tests on three Python versions and prints benchmark results for inspection.
 
 Useful first contributions include adding per-tool call limits to TraceCheck, evaluating synonyms in Article Search and measuring abstention by class in Intent Router.
 

@@ -14,10 +14,19 @@ def load(relative):
     return json.loads((BASE / relative).read_text(encoding="utf-8"))
 
 
+# Generic matches such as "invoice" and "payment" cannot establish that
+# the article covers a more specific request. Keep these terms in sync
+# with the training vocabulary, which supplies the route evidence.
+REQUIRED_SUBJECTS = frozenset({"refund", "address"})
+
+
 def supported(article, route):
-    """Require two distinct matching words seen during intent training."""
+    """Require topic agreement and two matching words from the training vocabulary."""
     category, _, slug = article["id"].partition("/")
-    overlap = set(route["evidence"]).intersection(article["terms"])
+    evidence = set(route["evidence"])
+    overlap = evidence.intersection(article["terms"])
+    if not (evidence & REQUIRED_SUBJECTS).issubset(overlap):
+        return False
     return bool(slug) and category == route["label"] and len(overlap) >= 2
 
 
