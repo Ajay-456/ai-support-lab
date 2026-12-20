@@ -1,0 +1,43 @@
+"""Run the support bot or review its local work queue."""
+import argparse
+from contextlib import closing
+import csv
+import json
+from pathlib import Path
+import sqlite3
+
+from .agent import TicketAgent
+from .queue import connect, decide, enqueue, process, read_tickets, report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", type=Path, default=Path("private-traces/tickets.sqlite3"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("run").add_argument("csv", type=Path)
+    for name in ("resume", "list", "export"):
+        commands.add_parser(name)
+    for name in ("approve", "reject"):
+        commands.add_parser(name).add_argument("id")
+    args = parser.parse_args()
+    try:
+        if args.command != "run" and not args.db.is_file():
+            raise ValueError("Queue missing. Run a CSV batch first.")
+        args.db.parent.mkdir(parents=True, exist_ok=True)
+        with closing(connect(args.db)) as db:
+            if args.command == "run":
+                enqueue(db, read_tickets(args.csv))
+            if args.command in ("run", "resume"):
+                print(f"Processed {process(db, TicketAgent())} tickets")
+            elif args.command in ("approve", "reject"):
+                decide(db, args.id, args.command == "approve")
+                print(f"Recorded decision for {args.id}")
+            else:
+                for row in report(db, args.command == "export"):
+                    print(json.dumps(row))
+    except (OSError, csv.Error, ValueError, sqlite3.Error) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
