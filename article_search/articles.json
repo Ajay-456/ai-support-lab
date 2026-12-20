@@ -1,0 +1,8 @@
+{
+  "account/reset": "Forgot your password? Select Reset password on the login screen and follow the emailed link.",
+  "account/code": "For an expired login code, request a fresh code from the account page.",
+  "billing/invoice": "To download an invoice or receipt open Billing, select a payment and choose Download.",
+  "billing/duplicate": "Charged twice? Report a duplicate charge through the billing help form with the order number.",
+  "delivery/tracking": "To track a parcel open Orders and select Shipment tracking.",
+  "delivery/late": "For a delayed parcel or late delivery, check the delivery estimate and open a support ticket."
+}
