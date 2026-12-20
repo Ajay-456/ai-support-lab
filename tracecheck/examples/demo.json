@@ -1,0 +1,14 @@
+{
+  "read only": {
+    "allowed": ["search", "read", "summarize"],
+    "required": ["read", "summarize"],
+    "max_calls": 3,
+    "calls": ["search", "read", "summarize"]
+  },
+  "accidental email": {
+    "allowed": ["read", "draft"],
+    "required": ["read", "draft"],
+    "max_calls": 2,
+    "calls": ["draft", "read", "send"]
+  }
+}
