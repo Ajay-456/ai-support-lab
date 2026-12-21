@@ -6,13 +6,23 @@ A local support automation bot that decides which tool to use next, remembers co
 
 ```sh
 python -m queue_agent run queue_agent/sample.csv
-python -m queue_agent list
+python -m queue_agent list --status pending
+python -m queue_agent show T01
 python -m queue_agent approve T01
+python -m queue_agent show T05
 python -m queue_agent reject T05
 python -m queue_agent export
 ```
 
 On a fresh queue the first run prepares three drafts and sends two items to the local review list. Read the draft and cited article before approving it. The example export prints only T01 as JSON Lines. No email or external API is called. Export reads all approved rows each time. Consumers should deduplicate by ticket ID.
+
+## Review one ticket at a time
+
+Use `python -m queue_agent list --status review` to find cases needing manual attention. The filter also accepts `queued` (awaiting processing), `pending` (awaiting approval) and `approved` (ready to export). Omit the filter for the entire queue. The list prints one JSON object per line in import order. No matches produce no output.
+
+Run `python -m queue_agent show T03` to see the original request, decision reason and tool calls together. The sample refund request has no draft, so it stays in review. For an interrupted batch, use `list --status queued` to find unfinished work. An unprocessed ticket has only its ID, text and status. An unknown ID returns exit code 2.
+
+Only `show` includes the original ticket text. Keep that output private. Inspecting a ticket does not process it, approve it or change its status. List and export keep their existing format and export still includes approved tickets only.
 
 ## Follow one decision
 

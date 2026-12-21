@@ -7,7 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from .agent import TicketAgent
-from .queue import connect, decide, enqueue, process, read_tickets, report
+from .queue import connect, decide, enqueue, process, read_tickets, report, show
 
 
 def main():
@@ -15,7 +15,11 @@ def main():
     parser.add_argument("--db", type=Path, default=Path("private-traces/tickets.sqlite3"))
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("run").add_argument("csv", type=Path)
-    for name in ("resume", "list", "export"):
+    listing = commands.add_parser("list", help="List ticket summaries without original text")
+    listing.add_argument("--status", choices=("queued", "pending", "review", "approved"))
+    detail = commands.add_parser("show", help="Inspect one ticket including original text")
+    detail.add_argument("id")
+    for name in ("resume", "export"):
         commands.add_parser(name)
     for name in ("approve", "reject"):
         commands.add_parser(name).add_argument("id")
@@ -32,8 +36,11 @@ def main():
             elif args.command in ("approve", "reject"):
                 decide(db, args.id, args.command == "approve")
                 print(f"Recorded decision for {args.id}")
+            elif args.command == "show":
+                print(json.dumps(show(db, args.id), indent=2))
             else:
-                for row in report(db, args.command == "export"):
+                rows = report(db, approved_only=True) if args.command == "export" else report(db, status=args.status)
+                for row in rows:
                     print(json.dumps(row))
     except (OSError, csv.Error, ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))

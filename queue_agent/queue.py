@@ -65,7 +65,24 @@ def decide(db, key, approve):
             raise ValueError("Only pending drafts can be approved or rejected")
 
 
-def report(db, approved_only=False):
-    for key, status, payload in db.execute("SELECT id,status,result FROM tickets ORDER BY rowid"):
-        if not approved_only or status == "approved":
-            yield {"id": key, "status": status, **json.loads(payload or "{}")}
+def show(db, key):
+    """Only an explicit single-ticket lookup includes the original request."""
+    row = db.execute("SELECT text,status,result FROM tickets WHERE id=?", (key,)).fetchone()
+    if row is None:
+        raise ValueError("Ticket not found")
+    text, status, payload = row
+    return {"id": key, "text": text, "status": status, **json.loads(payload or "{}")}
+
+
+def report(db, approved_only=False, *, status=None):
+    """Filter before decoding stored results. Export can only select approved rows."""
+    if approved_only and status not in (None, "approved"):
+        raise ValueError("Export only supports approved tickets")
+    selected = "approved" if approved_only else status
+    query = "SELECT id,status,result FROM tickets"
+    params = ()
+    if selected is not None:
+        query += " WHERE status=?"
+        params = (selected,)
+    for key, state, payload in db.execute(query + " ORDER BY rowid", params):
+        yield {"id": key, "status": state, **json.loads(payload or "{}")}
