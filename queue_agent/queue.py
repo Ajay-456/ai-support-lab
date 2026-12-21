@@ -37,23 +37,42 @@ def enqueue(db, tickets):
                 raise ValueError(f"Ticket {key} already exists with different text")
 
 
-def process(db, agent):
+def process(db, agent, *, on_error=None):
+    """Process a bounded batch. An optional callback receives failed ticket IDs."""
     count = 0
-    while True:
+    # The cursor belongs to this pass only. A restart can retry earlier failures.
+    last, end = db.execute(
+        "SELECT MIN(rowid), MAX(rowid) FROM tickets WHERE status='queued'"
+    ).fetchone()
+    if last is None:
+        return 0
+    while last <= end:
         with db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT id,text FROM tickets WHERE status='queued' "
-                             "ORDER BY rowid LIMIT 1").fetchone()
+            row = db.execute(
+                "SELECT rowid,id,text FROM tickets WHERE status='queued' "
+                "AND rowid BETWEEN ? AND ? ORDER BY rowid LIMIT 1", (last, end)
+            ).fetchone()
             if not row:
-                return count
-            key, text = row
-            result = agent.run(text)
-            status = result.pop("status")
-            if status not in {"review", "pending"}:
-                raise ValueError("Invalid agent decision")
-            db.execute("UPDATE tickets SET status=?, result=? WHERE id=?",
-                       (status, json.dumps(result), key))
-            count += 1
+                break
+            rowid, key, text = row
+            last = rowid + 1
+            try:
+                result = agent.run(text)
+            except (ValueError, RuntimeError):
+                if on_error is None:
+                    raise
+            else:
+                status = result.pop("status")
+                if status not in {"review", "pending"}:
+                    raise ValueError("Invalid agent decision")
+                db.execute("UPDATE tickets SET status=?, result=? WHERE id=?",
+                           (status, json.dumps(result), key))
+                count += 1
+                continue
+        # Release the SQLite write lock before calling application code.
+        on_error(key)
+    return count
 
 
 def decide(db, key, approve):

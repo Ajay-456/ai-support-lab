@@ -30,6 +30,21 @@ For T02, “Track my package,” the classifier initially lacks evidence. The ag
 
 The controller in [agent.py](agent.py) uses a rule-based policy, a learned naive Bayes classifier, BM25 search and TraceCheck. It has no external LLM. It can reformulate once and takes at most five actions. A weak match or exhausted budget leads to review. Synonyms can alter meaning and a draft may still be wrong.
 
+## Recover when one ticket keeps failing
+
+Normal `run` and `resume` stop at the first agent error. Previously committed tickets keep their decisions. If one input keeps blocking the queue, run the following commands on the same database.
+
+```sh
+python -m queue_agent resume --continue-on-error
+python -m queue_agent list --status queued
+```
+
+The recovery pass tries each queued ticket at most once in import order. If the agent raises ValueError or RuntimeError, that ticket stays queued while later tickets can finish. Tickets added after the pass starts wait for the next pass. An uncertain answer is a completed decision in review, so it is never automatically retried.
+
+For example, if ticket B fails and C succeeds, the command prints a processed count of one and reports B on standard error. Exit code 1 means some tickets failed. A successful pass returns 0, including an empty queue. The failure summary contains IDs only. Treat IDs as private. Interruptions, database errors and invalid decision states still stop the pass.
+
+Inspect a failed ticket with `python -m queue_agent show B`, substituting an actual ID. After correcting the cause, run `python -m queue_agent resume`. Only queued tickets are eligible. Resuming never approves a draft.
+
 ## Bring your own CSV
 
 Use UTF-8 with exactly two headers, id and text. Quote fields containing commas. IDs must be unique within each batch. Reimporting the same ID and text preserves the previous decision. A changed text for an existing ID rolls back the import. Use a fresh ID for a revised request.

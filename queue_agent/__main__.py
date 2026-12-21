@@ -5,6 +5,7 @@ import csv
 import json
 from pathlib import Path
 import sqlite3
+import sys
 
 from .agent import TicketAgent
 from .queue import connect, decide, enqueue, process, read_tickets, report, show
@@ -19,8 +20,10 @@ def main():
     listing.add_argument("--status", choices=("queued", "pending", "review", "approved"))
     detail = commands.add_parser("show", help="Inspect one ticket including original text")
     detail.add_argument("id")
-    for name in ("resume", "export"):
-        commands.add_parser(name)
+    resume = commands.add_parser("resume", help="Process tickets still queued")
+    resume.add_argument("--continue-on-error", action="store_true",
+                        help="Leave failed tickets queued and try the rest once")
+    commands.add_parser("export")
     for name in ("approve", "reject"):
         commands.add_parser(name).add_argument("id")
     args = parser.parse_args()
@@ -32,7 +35,13 @@ def main():
             if args.command == "run":
                 enqueue(db, read_tickets(args.csv))
             if args.command in ("run", "resume"):
-                print(f"Processed {process(db, TicketAgent())} tickets")
+                failures = []
+                recover = args.command == "resume" and args.continue_on_error
+                count = process(db, TicketAgent(), on_error=failures.append if recover else None)
+                print(f"Processed {count} tickets")
+                if failures:
+                    print(f"Failed ticket IDs still queued: {json.dumps(failures)}", file=sys.stderr)
+                    raise SystemExit(1)
             elif args.command in ("approve", "reject"):
                 decide(db, args.id, args.command == "approve")
                 print(f"Recorded decision for {args.id}")
