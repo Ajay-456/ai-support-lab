@@ -11,6 +11,12 @@ from .agent import TicketAgent
 from .queue import connect, decide, enqueue, process, read_tickets, report, show
 
 
+def stop_on_failure(key):
+    # Agent exceptions may contain the original request.
+    print(f"Failed ticket still queued: {json.dumps(key)}", file=sys.stderr)
+    raise SystemExit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=Path("private-traces/tickets.sqlite3"))
@@ -21,8 +27,10 @@ def main():
     detail = commands.add_parser("show", help="Inspect one ticket including original text")
     detail.add_argument("id")
     resume = commands.add_parser("resume", help="Process tickets still queued")
-    resume.add_argument("--continue-on-error", action="store_true",
-                        help="Leave failed tickets queued and try the rest once")
+    recovery = resume.add_mutually_exclusive_group()
+    recovery.add_argument("--ticket", metavar="ID", help="Process only this queued ticket")
+    recovery.add_argument("--continue-on-error", action="store_true",
+                          help="Leave failed tickets queued and try the rest once")
     commands.add_parser("export")
     for name in ("approve", "reject"):
         commands.add_parser(name).add_argument("id")
@@ -37,7 +45,9 @@ def main():
             if args.command in ("run", "resume"):
                 failures = []
                 recover = args.command == "resume" and args.continue_on_error
-                count = process(db, TicketAgent(), on_error=failures.append if recover else None)
+                count = process(db, TicketAgent(),
+                                ticket_id=args.ticket if args.command == "resume" else None,
+                                on_error=failures.append if recover else stop_on_failure)
                 print(f"Processed {count} tickets")
                 if failures:
                     print(f"Failed ticket IDs still queued: {json.dumps(failures)}", file=sys.stderr)

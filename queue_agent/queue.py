@@ -37,31 +37,38 @@ def enqueue(db, tickets):
                 raise ValueError(f"Ticket {key} already exists with different text")
 
 
-def process(db, agent, *, on_error=None):
-    """Process a bounded batch. An optional callback receives failed ticket IDs."""
+def process(db, agent, *, on_error=None, ticket_id=None):
+    """Process a bounded batch or one queued ID. The callback receives failed IDs."""
     count = 0
-    # The cursor belongs to this pass only. A restart can retry earlier failures.
-    last, end = db.execute(
-        "SELECT MIN(rowid), MAX(rowid) FROM tickets WHERE status='queued'"
-    ).fetchone()
-    if last is None:
-        return 0
-    while last <= end:
+    if ticket_id is None:
+        # This cursor belongs to one pass. A restart can retry earlier failures.
+        last, end = db.execute(
+            "SELECT MIN(rowid), MAX(rowid) FROM tickets WHERE status='queued'"
+        ).fetchone()
+        if last is None:
+            return 0
+    while True:
         with db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute(
-                "SELECT rowid,id,text FROM tickets WHERE status='queued' "
-                "AND rowid BETWEEN ? AND ? ORDER BY rowid LIMIT 1", (last, end)
-            ).fetchone()
-            if not row:
-                break
+            select = "SELECT rowid,id,text FROM tickets WHERE status='queued' "
+            if ticket_id is not None:
+                row = db.execute(select + "AND id=?", (ticket_id,)).fetchone()
+                if row is None:
+                    raise ValueError("No queued ticket with that ID")
+            else:
+                row = db.execute(
+                    select + "AND rowid BETWEEN ? AND ? ORDER BY rowid LIMIT 1", (last, end)
+                ).fetchone()
+                if row is None:
+                    break
             rowid, key, text = row
-            last = rowid + 1
+            failed = False
             try:
                 result = agent.run(text)
             except (ValueError, RuntimeError):
                 if on_error is None:
                     raise
+                failed = True
             else:
                 status = result.pop("status")
                 if status not in {"review", "pending"}:
@@ -69,9 +76,12 @@ def process(db, agent, *, on_error=None):
                 db.execute("UPDATE tickets SET status=?, result=? WHERE id=?",
                            (status, json.dumps(result), key))
                 count += 1
-                continue
-        # Release the SQLite write lock before calling application code.
-        on_error(key)
+        # Release the SQLite write lock before invoking the error callback.
+        if failed:
+            on_error(key)
+        if ticket_id is not None or rowid == end:
+            break
+        last = rowid + 1
     return count
 
 

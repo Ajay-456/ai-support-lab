@@ -32,7 +32,23 @@ The controller in [agent.py](agent.py) uses a rule-based policy, a learned naive
 
 ## Recover when one ticket keeps failing
 
-Normal `run` and `resume` stop at the first agent error. Previously committed tickets keep their decisions. If one input keeps blocking the queue, run the following commands on the same database.
+Normal `run` and `resume` stop at the first agent error. Previously committed tickets keep their decisions. If the agent raises ValueError or RuntimeError, the CLI now exits with code 1 and prints the JSON-quoted ticket ID on standard error. It omits the exception message because it may contain request text. Treat IDs as private.
+
+### Retry one ticket
+
+Suppose B failed and C is still waiting. To process C without retrying B or touching later work, use the same database and run these commands.
+
+```sh
+python -m queue_agent list --status queued
+python -m queue_agent resume --ticket C
+python -m queue_agent show C
+```
+
+Substitute an actual queued ID. For an ID beginning with a dash, use `--ticket=-example`. A missing ID or a ticket already in review, pending or approved returns exit code 2. If C fails, it stays queued. After fixing B, retry it with `python -m queue_agent resume --ticket B`. Successful processing can produce a pending draft or a review decision. It never grants approval.
+
+### Continue past failures
+
+To try all remaining work, use the following commands instead. The options `--ticket` and `--continue-on-error` cannot be combined.
 
 ```sh
 python -m queue_agent resume --continue-on-error
@@ -41,7 +57,7 @@ python -m queue_agent list --status queued
 
 The recovery pass tries each queued ticket at most once in import order. If the agent raises ValueError or RuntimeError, that ticket stays queued while later tickets can finish. Tickets added after the pass starts wait for the next pass. An uncertain answer is a completed decision in review, so it is never automatically retried.
 
-For example, if ticket B fails and C succeeds, the command prints a processed count of one and reports B on standard error. Exit code 1 means some tickets failed. A successful pass returns 0, including an empty queue. The failure summary contains IDs only. Treat IDs as private. Interruptions, database errors and invalid decision states still stop the pass.
+For example, if ticket B fails and C succeeds, the command prints a processed count of one and reports B on standard error. Exit code 1 means some tickets failed. A successful pass returns 0, including an empty queue. The failure summary contains IDs only. Interruptions, database errors and invalid decision states still stop the pass.
 
 Inspect a failed ticket with `python -m queue_agent show B`, substituting an actual ID. After correcting the cause, run `python -m queue_agent resume`. Only queued tickets are eligible. Resuming never approves a draft.
 
