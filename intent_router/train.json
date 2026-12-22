@@ -1,5 +1,5 @@
 {
-  "account": ["reset my password", "cannot login to account", "change password", "login code expired", "locked account access", "forgot password"],
-  "billing": ["invoice download", "billing receipt", "duplicate charge", "charged twice", "refund a payment", "missing invoice receipt"],
-  "delivery": ["track a parcel", "late delivery", "shipment tracking", "order not delivered", "shipping address", "parcel delayed"]
+  "account": ["reset password", "account login failed", "change password", "login code expired", "locked account access", "forgot password"],
+  "billing": ["invoice download", "billing receipt", "duplicate charge", "charged twice", "refund payment", "missing invoice receipt"],
+  "delivery": ["track parcel", "late delivery", "shipment tracking", "order not delivered", "shipping address", "parcel delayed"]
 }
