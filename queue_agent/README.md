@@ -10,7 +10,7 @@ python -m queue_agent list --status pending
 python -m queue_agent show T01
 python -m queue_agent approve T01
 python -m queue_agent show T05
-python -m queue_agent reject T05
+python -m queue_agent reject T05 --reason incomplete
 python -m queue_agent export
 ```
 
@@ -22,7 +22,23 @@ Use `python -m queue_agent list --status review` to find cases needing manual at
 
 Run `python -m queue_agent show T03` to see the original request, decision reason and tool calls together. The sample refund request has no draft, so it stays in review. For an interrupted batch, use `list --status queued` to find unfinished work. An unprocessed ticket has only its ID, text and status. An unknown ID returns exit code 2.
 
-Only `show` includes the original ticket text. Keep that output private. Inspecting a ticket does not process it, approve it or change its status. List and export keep their existing format and export still includes approved tickets only.
+Only `show` includes the original ticket text. Keep that output private. Inspecting a ticket does not process it, approve it or change its status. Export still includes approved tickets only.
+
+### Separate referrals from rejected drafts
+
+After the example above, run these commands to see why each ticket needs attention.
+
+```sh
+python -m queue_agent list --review-source agent
+python -m queue_agent list --review-source reviewer
+python -m queue_agent show T05
+```
+
+The first list contains T03 and T04, where the agent stopped without a draft. The second contains T05, where a person rejected a draft. Both filters imply `--status review`. Use `list --status review` to see both groups together in import order.
+
+The original `reason` explains the agent's decision. For T05 the article matched, but the sample reviewer marked the answer incomplete. The queue saves `review_source` and the optional `rejection_reason` alongside the original draft. Choose `wrong-article`, `incomplete` or `other` when rejecting a pending draft. Omit `--reason` to leave the category null. Free-text notes are unsupported. Rejections stay local and do not retrain the classifier.
+
+Existing queues need no migration. Older review tickets with a retained draft count as reviewer rejections with an unknown category. Reading them leaves the stored result unchanged.
 
 ## Follow one decision
 

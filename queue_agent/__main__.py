@@ -8,7 +8,8 @@ import sqlite3
 import sys
 
 from .agent import TicketAgent
-from .queue import connect, decide, enqueue, process, read_tickets, report, show
+from .queue import (REJECTION_REASONS, REVIEW_SOURCES, connect, decide, enqueue,
+                    process, read_tickets, report, show)
 
 
 def stop_on_failure(key):
@@ -24,6 +25,8 @@ def main():
     commands.add_parser("run").add_argument("csv", type=Path)
     listing = commands.add_parser("list", help="List ticket summaries without original text")
     listing.add_argument("--status", choices=("queued", "pending", "review", "approved"))
+    listing.add_argument("--review-source", choices=REVIEW_SOURCES,
+                         help="Show only agent referrals or reviewer rejections (implies review)")
     detail = commands.add_parser("show", help="Inspect one ticket including original text")
     detail.add_argument("id")
     resume = commands.add_parser("resume", help="Process tickets still queued")
@@ -32,8 +35,10 @@ def main():
     recovery.add_argument("--continue-on-error", action="store_true",
                           help="Leave failed tickets queued and try the rest once")
     commands.add_parser("export")
-    for name in ("approve", "reject"):
-        commands.add_parser(name).add_argument("id")
+    commands.add_parser("approve").add_argument("id")
+    reject = commands.add_parser("reject")
+    reject.add_argument("id")
+    reject.add_argument("--reason", choices=REJECTION_REASONS, help="Optional rejection category")
     args = parser.parse_args()
     try:
         if args.command != "run" and not args.db.is_file():
@@ -53,12 +58,16 @@ def main():
                     print(f"Failed ticket IDs still queued: {json.dumps(failures)}", file=sys.stderr)
                     raise SystemExit(1)
             elif args.command in ("approve", "reject"):
-                decide(db, args.id, args.command == "approve")
+                approve = args.command == "approve"
+                decide(db, args.id, approve, reason=None if approve else args.reason)
                 print(f"Recorded decision for {args.id}")
             elif args.command == "show":
                 print(json.dumps(show(db, args.id), indent=2))
             else:
-                rows = report(db, approved_only=True) if args.command == "export" else report(db, status=args.status)
+                if args.command == "export":
+                    rows = report(db, approved_only=True)
+                else:
+                    rows = report(db, status=args.status, review_source=args.review_source)
                 for row in rows:
                     print(json.dumps(row))
     except (OSError, csv.Error, ValueError, sqlite3.Error) as exc:

@@ -3,6 +3,9 @@ import csv
 import json
 import sqlite3
 
+REJECTION_REASONS = ("wrong-article", "incomplete", "other")
+REVIEW_SOURCES = ("agent", "reviewer")
+
 
 def read_tickets(path):
     tickets = {}
@@ -85,13 +88,32 @@ def process(db, agent, *, on_error=None, ticket_id=None):
     return count
 
 
-def decide(db, key, approve):
+def decide(db, key, approve, *, reason=None):
+    if reason is not None and (approve or reason not in REJECTION_REASONS):
+        raise ValueError("A rejection reason is only valid when rejecting a draft")
     with db:
         target = "approved" if approve else "review"
         changed = db.execute("UPDATE tickets SET status=? WHERE id=? AND status='pending'",
                              (target, key))
         if changed.rowcount != 1:
             raise ValueError("Only pending drafts can be approved or rejected")
+
+        if not approve:
+            # Keep the status and reviewer feedback in the same transaction.
+            payload, = db.execute("SELECT result FROM tickets WHERE id=?", (key,)).fetchone()
+            result = json.loads(payload)
+            result.update(review_source="reviewer", rejection_reason=reason)
+            db.execute("UPDATE tickets SET result=? WHERE id=?", (json.dumps(result), key))
+
+
+def _summary(key, status, payload):
+    result = json.loads(payload or "{}")
+    if status == "review":
+        # Before reviewer metadata was recorded, only rejected drafts retained a draft.
+        source = "reviewer" if result.get("draft") is not None else "agent"
+        if result.setdefault("review_source", source) == "reviewer":
+            result.setdefault("rejection_reason", None)
+    return {"id": key, "status": status, **result}
 
 
 def show(db, key):
@@ -100,11 +122,15 @@ def show(db, key):
     if row is None:
         raise ValueError("Ticket not found")
     text, status, payload = row
-    return {"id": key, "text": text, "status": status, **json.loads(payload or "{}")}
+    return {**_summary(key, status, payload), "text": text}
 
 
-def report(db, approved_only=False, *, status=None):
+def report(db, approved_only=False, *, status=None, review_source=None):
     """Filter before decoding stored results. Export can only select approved rows."""
+    if review_source is not None:
+        if review_source not in REVIEW_SOURCES or status not in (None, "review"):
+            raise ValueError("A review source can only filter review tickets")
+        status = "review"
     if approved_only and status not in (None, "approved"):
         raise ValueError("Export only supports approved tickets")
     selected = "approved" if approved_only else status
@@ -114,4 +140,6 @@ def report(db, approved_only=False, *, status=None):
         query += " WHERE status=?"
         params = (selected,)
     for key, state, payload in db.execute(query + " ORDER BY rowid", params):
-        yield {"id": key, "status": state, **json.loads(payload or "{}")}
+        row = _summary(key, state, payload)
+        if review_source is None or row["review_source"] == review_source:
+            yield row
