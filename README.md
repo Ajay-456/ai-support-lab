@@ -41,7 +41,7 @@ python benchmark.py
 
 The first example should cite **billing/duplicate** after classify, search and draft. The second should go directly to review. On Windows, try py instead of python if needed.
 
-The classifier learns from 18 synthetic phrases. If its top score clears 0.65, the demo looks up a help article. The article must belong to the predicted category and share at least two distinct words with the query that also occur in the training vocabulary. When the classifier recognizes the word `refund` or `address`, that word must also match the article. Otherwise the workflow requests review. Drafts quote the matched article with its ID. Nothing is sent to a customer. The audit runs after the actions and cannot prevent them.
+The classifier learns from 18 synthetic phrases. If its top score clears 0.65, the demo looks up a help article. The article must belong to the predicted category and share at least two distinct words with the query that also occur in the training vocabulary. The demo checks the full question for `refund`, `refunds`, `refunded`, `refunding`, `address` and `addresses`. Each of these words must also match the article, even if the classifier ignored it. Otherwise the workflow requests review. Drafts quote the matched article with its ID. Nothing is sent to a customer. The audit runs after the actions and cannot prevent them.
 
 ## Explore the three underlying tools
 
@@ -71,7 +71,15 @@ For each mismatch, `case` is the one-based row number. `expected_rank` is null i
 
 The bundled training phrases omit filler words like “my” and “a” so they cannot supply a second matching term or skew the classifier toward one category. For example, “a parcel” should go to review while “track my parcel” should get tracking instructions. The example data informed this change. Keep separate, unseen examples for any independent accuracy claims.
 
-The included examples are small smoke tests. A matching category alone cannot prove an article answers a question. A refund request can retrieve an invoice article because both mention payment. The subject check blocks that draft even if the query also mentions an invoice. This rule uses exact words and may miss synonyms, plurals or negation. Review drafts before use. The demo has no generative language model or live customer connections.
+The included examples are small smoke tests. A matching category alone cannot prove an article answers a question. A refund request can retrieve an invoice article because both mention payment. The subject check blocks that draft even if the query also mentions an invoice. These checks use exact words and may miss other forms, synonyms or negation. Review drafts before use. The demo has no generative language model or live customer connections.
+
+### Check for partial replies
+
+Run `python benchmark.py --cases review_cases.json` for eight synthetic requests that should go to review and six single-topic controls that should get drafts. These examples helped develop the checks. The original ten-case benchmark remains separate.
+
+For example, try `python demo.py "download invoice and duplicate charge"`. The invoice article matches two words, but the duplicate charge article covers a different part of the request. Both the demo and Queue Agent ask for review when the first hit matches at least two distinct training words and another top-three hit matches at least two, including one missing from the first hit. The queue stops before trying synonyms in this case. A second article matching only a subset of the first article's words does not trigger this check.
+
+The rule can send a single request with extra context to review. It can also miss a second topic with only one recognized word. Always inspect drafts before approval.
 
 ## Contribute
 

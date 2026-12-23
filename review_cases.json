@@ -1,0 +1,16 @@
+[
+  ["Refunds for invoice payment", null],
+  ["Invoice payment refunded", null],
+  ["Refunding a duplicate charge", null],
+  ["Track parcel to new addresses", null],
+  ["Download invoice and duplicate charge", null],
+  ["Reset password and login code", null],
+  ["Late delivery and track parcel", null],
+  ["Track parcel delayed", null],
+  ["Download invoice receipt", "billing/invoice"],
+  ["Report a duplicate charge", "billing/duplicate"],
+  ["Reset my password", "account/reset"],
+  ["My login code expired", "account/code"],
+  ["Track my parcel", "delivery/tracking"],
+  ["Late delivery", "delivery/late"]
+]

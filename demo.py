@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from article_search.search import Index
+from article_search.search import Index, tokenize
 from intent_router.router import Router
 from tracecheck.tracecheck import evaluate
 
@@ -14,20 +14,35 @@ def load(relative):
     return json.loads((BASE / relative).read_text(encoding="utf-8"))
 
 
-# Generic matches such as "invoice" and "payment" cannot establish that
-# the article covers a more specific request. Keep these terms in sync
-# with the training vocabulary, which supplies the route evidence.
-REQUIRED_SUBJECTS = frozenset({"refund", "address"})
+# Check the query itself because routing evidence excludes unseen words.
+# These forms can veto a draft but never count toward the two-word minimum.
+REQUIRED_SUBJECTS = frozenset({"refund", "refunds", "refunded", "refunding",
+                               "address", "addresses"})
 
 
-def supported(article, route):
-    """Require topic agreement and two matching words from the training vocabulary."""
+def supported(article, route, query=""):
+    """Require category agreement, vocabulary overlap and subject coverage."""
     category, _, slug = article["id"].partition("/")
     evidence = set(route["evidence"])
     overlap = evidence.intersection(article["terms"])
-    if not (evidence & REQUIRED_SUBJECTS).issubset(overlap):
+    required = REQUIRED_SUBJECTS.intersection(evidence.union(tokenize(query)))
+    return (bool(slug) and category == route["label"] and len(overlap) >= 2
+            and required.issubset(article["terms"]))
+
+
+def competing_articles(hits, route):
+    """Avoid a partial reply when another hit covers a distinct part of the query."""
+    if len(hits) < 2:
         return False
-    return bool(slug) and category == route["label"] and len(overlap) >= 2
+    evidence = set(route["evidence"])
+    first = evidence.intersection(hits[0]["terms"])
+    if len(first) < 2:
+        return False
+    for hit in hits[1:]:
+        other = evidence.intersection(hit["terms"])
+        if len(other) >= 2 and not other.issubset(first):
+            return True
+    return False
 
 
 def run(text, router, index):
@@ -42,7 +57,7 @@ def run(text, router, index):
     article = None
     if label != "review":
         hits = invoke("search", index.search, text)
-        if hits and supported(hits[0], route):
+        if hits and supported(hits[0], route, text) and not competing_articles(hits, route):
             article = hits[0]
     if article:
         action = "draft"
