@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
+from demo import load
 from .agent import BUDGET, TicketAgent
 from .queue import connect, decide, enqueue, process, read_tickets, report
 
@@ -25,6 +26,32 @@ class AgentTests(unittest.TestCase):
         result = self.agent.run("please refund the payment")
         self.assertIsNone(result["draft"])
         self.assertEqual(result["status"], "review")
+
+    def test_review_fixture_in_queue(self):
+        for query, expected in load("review_cases.json"):
+            with self.subTest(query=query):
+                result = self.agent.run(query)
+                self.assertEqual(result["article"], expected)
+                self.assertEqual(result["status"], "pending" if expected else "review")
+
+    def test_unsupported_subjects_even_after_expansion(self):
+        for query in ("refunds for invoice payment", "invoice payment refunded",
+                      "track parcel to new addresses", "track package to new addresses",
+                      "refunds for bill payment"):
+            with self.subTest(query=query):
+                result = self.agent.run(query)
+                self.assertEqual(result["status"], "review")
+                self.assertIsNone(result["draft"])
+                self.assertLessEqual(len(result["calls"]), BUDGET)
+
+    def test_competing_articles_stop_before_expansion(self):
+        for query in ("download invoice and duplicate charge", "reset password and login code",
+                      "late delivery and track parcel", "track parcel delayed"):
+            with self.subTest(query=query):
+                result = self.agent.run(query)
+                self.assertEqual(result["calls"], ["classify", "search", "review"])
+                self.assertEqual(result["reason"], "Multiple articles match different parts of the request")
+                self.assertIsNone(result["article"])
 
     def test_budget_and_terminal_action(self):
         for text in list(read_tickets(SAMPLE).values()) + ["passcode", "tracking bill"]:

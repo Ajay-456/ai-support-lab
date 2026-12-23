@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from article_search.search import Index, tokenize
-from demo import load, supported
+from demo import competing_articles, load, supported
 from intent_router.router import Router
 from tracecheck.tracecheck import evaluate
 
@@ -27,7 +27,9 @@ def next_tool(state):
     if state.route["label"] != "review":
         if state.hits is None:
             return "search"
-        if state.hits and supported(state.hits[0], state.route):
+        if competing_articles(state.hits, state.route):
+            return "review"
+        if state.hits and supported(state.hits[0], state.route, state.query):
             return "draft"
     if not state.expanded and any(t in ALIASES for t in tokenize(state.query)):
         return "expand"
@@ -68,6 +70,8 @@ class TicketAgent:
         article = state.hits[0] if draft else None
         if draft:
             reason = "Supported by a matching article"
+        elif state.hits and competing_articles(state.hits, state.route):
+            reason = "Multiple articles match different parts of the request"
         elif len(state.calls) == BUDGET:
             reason = "Action budget reached"
         elif state.route["label"] == "review":
