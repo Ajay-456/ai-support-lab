@@ -40,6 +40,40 @@ def enqueue(db, tickets):
                 raise ValueError(f"Ticket {key} already exists with different text")
 
 
+def _agent_fields(result):
+    """Copy only public decision fields, including when reading an older queue."""
+    if not isinstance(result, dict):
+        raise ValueError("Invalid agent decision")
+    fields = {}
+    for name in ("intent", "reason", "article", "draft"):
+        if name in result:
+            value = result[name]
+            if value is not None and not isinstance(value, str):
+                raise ValueError("Invalid agent decision")
+            fields[name] = value
+    if "calls" in result:
+        calls = result["calls"]
+        if not isinstance(calls, list) or not all(isinstance(call, str) for call in calls):
+            raise ValueError("Invalid agent decision")
+        fields["calls"] = calls
+    return fields
+
+
+def _require_draft(fields):
+    if not all((fields.get(name) or "").strip() for name in ("article", "draft")):
+        raise ValueError("Invalid agent decision")
+
+
+def _decision(result):
+    fields = _agent_fields(result)
+    status = result.get("status")
+    if status == "pending":
+        _require_draft(fields)
+    elif status != "review" or fields.get("draft") is not None:
+        raise ValueError("Invalid agent decision")
+    return status, json.dumps(fields)
+
+
 def process(db, agent, *, on_error=None, ticket_id=None):
     """Process a bounded batch or one queued ID. The callback receives failed IDs."""
     count = 0
@@ -73,11 +107,9 @@ def process(db, agent, *, on_error=None, ticket_id=None):
                     raise
                 failed = True
             else:
-                status = result.pop("status")
-                if status not in {"review", "pending"}:
-                    raise ValueError("Invalid agent decision")
+                status, payload = _decision(result)
                 db.execute("UPDATE tickets SET status=?, result=? WHERE id=?",
-                           (status, json.dumps(result), key))
+                           (status, payload, key))
                 count += 1
         # Release the SQLite write lock before invoking the error callback.
         if failed:
@@ -98,22 +130,30 @@ def decide(db, key, approve, *, reason=None):
         if changed.rowcount != 1:
             raise ValueError("Only pending drafts can be approved or rejected")
 
-        if not approve:
-            # Keep the status and reviewer feedback in the same transaction.
-            payload, = db.execute("SELECT result FROM tickets WHERE id=?", (key,)).fetchone()
-            result = json.loads(payload)
+        # Validate inside the transaction so a failed approval rolls back.
+        payload, = db.execute("SELECT result FROM tickets WHERE id=?", (key,)).fetchone()
+        result = _agent_fields(json.loads(payload or "{}"))
+        if approve:
+            _require_draft(result)
+        else:
             result.update(review_source="reviewer", rejection_reason=reason)
             db.execute("UPDATE tickets SET result=? WHERE id=?", (json.dumps(result), key))
 
 
 def _summary(key, status, payload):
-    result = json.loads(payload or "{}")
+    stored = json.loads(payload or "{}")
+    fields = _agent_fields(stored)
+    if status == "approved":
+        _require_draft(fields)
     if status == "review":
-        # Before reviewer metadata was recorded, only rejected drafts retained a draft.
-        source = "reviewer" if result.get("draft") is not None else "agent"
-        if result.setdefault("review_source", source) == "reviewer":
-            result.setdefault("rejection_reason", None)
-    return {"id": key, "status": status, **result}
+        # Older rejected tickets retained the draft without recording a source.
+        if stored.get("review_source") == "reviewer" or fields.get("draft") is not None:
+            reason = stored.get("rejection_reason")
+            fields["review_source"] = "reviewer"
+            fields["rejection_reason"] = reason if reason in REJECTION_REASONS else None
+        else:
+            fields["review_source"] = "agent"
+    return {"id": key, "status": status, **fields}
 
 
 def show(db, key):

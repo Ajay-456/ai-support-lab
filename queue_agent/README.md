@@ -88,3 +88,30 @@ python -m unittest queue_agent.test_agent -v
 ```
 
 By default the queue lives in private-traces/tickets.sqlite3. Each ticket commits separately. After an interruption, resume processes queued tickets, including the interrupted one. Processing is serial. Rejected and uncertain tickets stay in review for manual handling. Approval is a local operator action with no user authentication. SQLite stores input text and drafts in plain text. Use synthetic data and keep the database and exports out of Git.
+
+## Use a custom agent from Python
+
+Pass an object with a `run(text)` method to `queue_agent.queue.process`. The queue reads the returned dictionary without modifying it, so a cached result can be reused. For example, this agent always asks for human review.
+
+```python
+from contextlib import closing
+from queue_agent.queue import connect, enqueue, process, report
+
+
+class ReviewOnly:
+    result = {"status": "review", "reason": "No matching article"}
+
+    def run(self, text):
+        return self.result
+
+
+with closing(connect(":memory:")) as db:
+    enqueue(db, {"A": "Synthetic request", "B": "Synthetic request"})
+    assert process(db, ReviewOnly()) == 2
+    assert [row["id"] for row in report(db, review_source="agent")] == ["A", "B"]
+    assert list(report(db, approved_only=True)) == []
+```
+
+Return `pending` with a nonblank article ID and draft, or `review` with no draft. The queue accepts optional string fields `intent` and `reason` and a list of tool names in `calls`. A malformed decision stops processing even with `--continue-on-error`. The ticket stays queued for retry after you fix the agent.
+
+The queue takes IDs and status from SQLite when displaying results. It ignores extra agent fields such as `text`, `debug` and reviewer feedback, when saving new results. It also filters unknown fields when reading older queues. This does not redact strings inside allowed fields. Keep requests and private data out of draft text, explanations and tool names. An incomplete draft in an older database cannot be approved or exported.
