@@ -46,6 +46,19 @@ For T02, “Track my package,” the classifier initially lacks evidence. The ag
 
 The controller in [agent.py](agent.py) uses a rule-based policy, a learned naive Bayes classifier, BM25 search and TraceCheck. It has no external LLM. It can reformulate once and takes at most five actions. A weak match or exhausted budget leads to review. Synonyms can alter meaning and a draft may still be wrong.
 
+## Check which database you opened
+
+Use a dedicated path for each queue. Only `run` can initialize a missing or empty database, and it validates the CSV first. For example, run these commands from the project root.
+
+```sh
+python -m queue_agent --db private-traces/example.sqlite3 run queue_agent/sample.csv
+python -m queue_agent --db private-traces/example.sqlite3 list --status pending
+```
+
+On a fresh queue the second command lists T01, T02 and T05. The commands `list`, `show` and `export` open SQLite in read-only mode. The commands `resume`, `approve` and `reject` require an existing writable queue.
+
+If the file is missing or lacks the expected queue table, inspection and recovery exit with code 2. Check the working directory and the original `--db` path before retrying. A successful resume with zero processed tickets means the selected queue has no work to process. The schema check cannot distinguish two valid queues or identify another database with an identical table layout.
+
 ## Recover when one ticket keeps failing
 
 Normal `run` and `resume` stop at the first agent error. Previously committed tickets keep their decisions. If the agent raises ValueError or RuntimeError, the CLI now exits with code 1 and prints the JSON-quoted ticket ID on standard error. It omits the exception message because it may contain request text. Treat IDs as private.

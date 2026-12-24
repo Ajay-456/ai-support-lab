@@ -41,12 +41,17 @@ def main():
     reject.add_argument("--reason", choices=REJECTION_REASONS, help="Optional rejection category")
     args = parser.parse_args()
     try:
-        if args.command != "run" and not args.db.is_file():
-            raise ValueError("Queue missing. Run a CSV batch first.")
-        args.db.parent.mkdir(parents=True, exist_ok=True)
-        with closing(connect(args.db)) as db:
+        if args.command == "run":
+            tickets = read_tickets(args.csv)
+            args.db.parent.mkdir(parents=True, exist_ok=True)
+            mode = "rwc"
+        else:
+            if not args.db.is_file():
+                raise ValueError("Queue missing. Run a CSV batch first.")
+            mode = "ro" if args.command in ("list", "show", "export") else "rw"
+        with closing(connect(args.db, mode=mode)) as db:
             if args.command == "run":
-                enqueue(db, read_tickets(args.csv))
+                enqueue(db, tickets)
             if args.command in ("run", "resume"):
                 failures = []
                 recover = args.command == "resume" and args.continue_on_error

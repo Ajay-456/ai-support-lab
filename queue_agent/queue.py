@@ -2,6 +2,7 @@
 import csv
 import json
 import sqlite3
+from pathlib import Path
 
 REJECTION_REASONS = ("wrong-article", "incomplete", "other")
 REVIEW_SOURCES = ("agent", "reviewer")
@@ -24,12 +25,40 @@ def read_tickets(path):
     return tickets
 
 
-def connect(path):
-    db = sqlite3.connect(path)
-    db.execute("""CREATE TABLE IF NOT EXISTS tickets (
-        id TEXT PRIMARY KEY, text TEXT NOT NULL, status TEXT NOT NULL
-        CHECK(status IN ('queued','review','pending','approved')), result TEXT)""")
-    return db
+def _check_queue(db):
+    # Existing queues predate schema versioning. Processing depends on rowid,
+    # unique ticket IDs and the original four columns in insertion order.
+    table = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tickets'").fetchone()
+    columns = [(name, kind.upper(), required, pk)
+               for _, name, kind, required, _, pk in db.execute("PRAGMA table_info(tickets)")]
+    if not table or columns != [("id", "TEXT", 0, 1), ("text", "TEXT", 1, 0),
+                               ("status", "TEXT", 1, 0), ("result", "TEXT", 0, 0)]:
+        raise ValueError("Not a compatible queue database. Check --db or run a batch at a new path.")
+    db.execute("SELECT rowid FROM tickets LIMIT 0")
+
+
+def connect(path, *, mode="rwc"):
+    """Open a queue. Only rwc can initialize an empty database."""
+    if mode not in ("ro", "rw", "rwc"):
+        raise ValueError("Invalid queue access mode")
+    if path == ":memory:" and mode == "rwc":
+        db = sqlite3.connect(":memory:")
+    else:
+        uri = Path(path).absolute().as_uri()
+        db = sqlite3.connect(f"{uri}?mode={mode}", uri=True)
+    try:
+        with db:
+            if mode == "rwc":
+                db.execute("BEGIN IMMEDIATE")
+                if not db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+                    db.execute("""CREATE TABLE tickets (
+                        id TEXT PRIMARY KEY, text TEXT NOT NULL, status TEXT NOT NULL
+                        CHECK(status IN ('queued','review','pending','approved')), result TEXT)""")
+            _check_queue(db)
+        return db
+    except BaseException:
+        db.close()
+        raise
 
 
 def enqueue(db, tickets):
